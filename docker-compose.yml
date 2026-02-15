@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: ecommerce-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: ecommerce-auth
+    ports:
+      - "5001:5001"
+    environment:
+      AUTH_PORT: 5001
+      MONGODB_URI: mongodb://mongodb:27017/ecommerce_auth
+      JWT_SECRET: ${JWT_SECRET:-your-jwt-secret-change-in-production}
+      JWT_EXPIRES_IN: 7d
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  product-service:
+    build:
+      context: ./product-service
+      dockerfile: Dockerfile
+    container_name: ecommerce-product
+    ports:
+      - "5002:5002"
+    environment:
+      PRODUCT_PORT: 5002
+      MONGODB_URI_PRODUCTS: mongodb://mongodb:27017/ecommerce_products
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: ecommerce-gateway
+    ports:
+      - "5000:5000"
+    environment:
+      GATEWAY_PORT: 5000
+      AUTH_SERVICE_URL: http://auth-service:5001
+      PRODUCT_SERVICE_URL: http://product-service:5002
+      JWT_SECRET: ${JWT_SECRET:-your-jwt-secret-change-in-production}
+    depends_on:
+      - auth-service
+      - product-service
+
+volumes:
+  mongodb_data:
